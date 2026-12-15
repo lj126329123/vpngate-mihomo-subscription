@@ -1,0 +1,44 @@
+name: Refresh Mihomo subscription
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-mihomo-subscription
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out subscription repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Fetch generator and build current JP/KR pools
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/erick-hj010/vpngate-auto-sub.git /tmp/vpngate-auto-sub
+          python3 /tmp/vpngate-auto-sub/scripts/build_clash.py --country JP,KR --out mihomo-jp-kr.yaml
+
+      - name: Publish refreshed configuration
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- mihomo-jp-kr.yaml
+          if git diff --cached --quiet; then
+            echo "Subscription unchanged; nothing to publish."
+            exit 0
+          fi
+          git commit -m "Refresh Mihomo subscription"
+          git push origin HEAD:main
